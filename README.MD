@@ -23,37 +23,29 @@ Proyek otomatisasi keamanan siber (**Blue Team / SOC Operations**) berbasis **n8
 * **Laporan Per Website via WhatsApp:** Mengirimkan ringkasan status (`AMAN`, `RENTAN`, atau `BOCOR`) beserta saran perbaikan kode langsung ke nomor WhatsApp admin menggunakan gateway lokal (**WAHA**).
 * **100% Self-Hosted & Gratis:** Dijalankan menggunakan Docker tanpa biaya lisensi bulanan.
 
----
-
 ## 🏗️ Arsitektur Sistem
 
-```text
-[Schedule Trigger] 
-       │
-       ▼
-[Daftar Target Web] ──► [Loop Per Website]
-                               │
-         ┌─────────────────────┼─────────────────────┐
-         ▼                     ▼                     ▼
- [Cek HTTP Headers]     [Cek File .env]     [Cek Koneksi & SSL]
-         │                     │                     │
-         ▼                     ▼                     ▼
- [Analisis Header]      [Analisis File]       [Analisis SSL]
-         └─────────────────────┼─────────────────────┘
-                               ▼
-                      [Gabungkan Audit (Merge)]
-                               │
-                               ▼
-                 [AI Security Advisor (Gemini)]
-                               │
-                               ▼
-                    [Susun Laporan Final]
-                               │
-                               ▼
-                 [Kirim ke WhatsApp (WAHA API)]
-```
+```mermaid
+flowchart TD
+    A["⏱️ Schedule Trigger"] --> B["📋 Daftar Target Web"]
+    B --> C["🔁 Loop Per Website"]
 
----
+    C --> D1["🌐 Cek HTTP Headers"]
+    C --> D2["📄 Cek File .env"]
+    C --> D3["🔒 Cek Koneksi & SSL"]
+
+    D1 --> E1["🔍 Analisis Header"]
+    D2 --> E2["🔍 Analisis File"]
+    D3 --> E3["🔍 Analisis SSL"]
+
+    E1 --> F["🔀 Gabungkan Audit (Merge)"]
+    E2 --> F
+    E3 --> F
+
+    F --> G["🤖 AI Security Advisor (Gemini)"]
+    G --> H["📝 Susun Laporan Final"]
+    H --> I["📲 Kirim ke WhatsApp (WAHA API)"]
+```
 
 ## 🛠️ Prasyarat (Prerequisites)
 
