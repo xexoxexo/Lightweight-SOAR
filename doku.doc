@@ -1,0 +1,1029 @@
+
+rekomendasi project n8n untuk peran sebagai automatisasi audit kerentanan website apabila bocor/aman otomatis mengirimkan hasil laporan tersebut ke whatsap pribadi
+
+Saya merekomendasikan pembuatan Automated External Attack Surface & Header Security Auditor menggunakan n8n. Proyek ini berfokus pada pemantauan rutin konfigurasi keamanan tingkat permukaan (seperti HTTP Security Headers, status sertifikat SSL/TLS, dan pengecekan reputasi blacklist domain) secara pasif tanpa melakukan pemindaian intrusif, lalu mengirimkan ringkasan hasilnya ke WhatsApp.
+Pendekatan ini aman digunakan untuk memantau aset web milik sendiri atau yang Anda kelola secara sah, karena hanya memeriksa informasi publik yang dikirimkan oleh server web standar.
+
+Arsitektur Workflow n8n
+
+Berikut adalah alur kerja (workflow) yang dapat Anda bangun di dalam n8n:
+
+1. Trigger (Pemicu Jadwal)
+
+• Node: Schedule Trigger
+• Fungsi: Menjalankan audit secara otomatis pada waktu tertentu (misalnya, setiap hari pukul 08.00 pagi atau seminggu sekali) untuk memastikan tidak ada perubahan konfigurasi yang terlewat.
+
+2. Pengambilan Data Konfigurasi Web
+
+• Node: HTTP Request
+• Konfigurasi:
+	• Method: HEAD atau GET
+	• URL: Masukkan URL website target yang Anda kelola (contoh: https://domainanda.com).
+	• Options: Aktifkan opsi Full Response (untuk mendapatkan Response Headers dan Status Code) serta atur Ignore SSL Issues jika ingin menangkap pesan error sertifikat secara manual.
+
+3. Analisis & Validasi Kerentanan Konfigurasi
+
+• Node: Code (JavaScript)
+• Fungsi: Memeriksa keberadaan header keamanan penting (berdasarkan standar OWASP) dan menyusun status apakah konfigurasi tergolong Aman atau Rentan/Bocor.
+• Contoh Logika Skrip:javascript
+const headers = $input.first().json.headers || {};
+const statusCode = $input.first().json.statusCode;
+
+// Daftar header keamanan standar
+const securityChecks = {
+  'strict-transport-security': 'HSTS (Mencegah downgrade HTTPS)',
+  'content-security-policy': 'CSP (Mencegah XSS & injeksi skrip)',
+  'x-frame-options': 'X-Frame-Options (Mencegah Clickjacking)',
+  'x-content-type-options': 'X-Content-Type-Options (Mencegah MIME-sniffing)'
+};
+
+let missingHeaders = [];
+let exposedInfo = [];
+
+// Cek header yang hilang
+for (const [key, desc] of Object.entries(securityChecks)) {
+  if (!headers[key]) {
+    missingHeaders.push(`- ${desc}`);
+  }
+}
+
+// Cek kebocoran informasi versi server (Information Disclosure)
+if (headers['x-powered-by']) {
+  exposedInfo.push(`X-Powered-By: ${headers['x-powered-by']}`);
+}
+if (headers['server']) {
+  exposedInfo.push(`Server: ${headers['server']}`);
+}
+
+const isVulnerable = missingHeaders.length > 0 || exposedInfo.length > 0 || statusCode >= 400;
+
+return [{
+  json: {
+    status: isVulnerable ? 'PERINGATAN / RENTAN' : 'AMAN',
+    statusCode: statusCode,
+    missingHeaders: missingHeaders.length > 0 ? missingHeaders.join('\n') : 'Tidak ada',
+    exposedInfo: exposedInfo.length > 0 ? exposedInfo.join(', ') : 'Tidak ada'
+  }
+}];
+Gunakan kode dengan hati-hati.
+
+4. Integrasi API Tambahan (Opsional)
+
+Anda dapat menambahkan node HTTP Request paralel untuk mengecek aspek lain secara pasif:
+• Pengecekan Masa Berlaku SSL: Menggunakan layanan API publik pengecek SSL atau node kustom untuk memastikan sertifikat tidak kedaluwarsa.
+• Pengecekan Kebocoran Kredensial/Reputasi: Menghubungkan ke API seperti Google Safe Browsing atau VirusTotal untuk memastikan domain tidak ditandai berbahaya.
+
+5. Penyusunan Pesan Laporan
+
+• Node: Set (Edit Fields) atau langsung di dalam node WhatsApp.
+• Format Pesan:Tampilkan Kode
+Download diagram SVG
+
+6. Pengiriman Notifikasi ke WhatsApp
+
+• Node: WhatsApp Business Cloud (Resmi dari Meta) atau HTTP Request (jika menggunakan gateway pihak ketiga seperti Fonnte, Wablas, atau Evolution API).
+• Konfigurasi: Masukkan nomor WhatsApp pribadi Anda sebagai penerima dan petakan teks laporan dari langkah sebelumnya ke dalam kolom Message Body.
+
+Alternatif Pengembangan Lanjutan
+
+
+Jenis Proyek	Fokus Pemeriksaan	Metode di n8n
+Exposed File Monitor	Memastikan file sensitif (.env, .git/config, backup.zip) tidak dapat diakses publik (harus mengembalikan status 403 atau 404).	Menggunakan node HTTP Request ke jalur file spesifik dengan opsi Never Error aktif, lalu memfilter jika ada respons 200 OK.
+SSL & DNS Drift Monitor	Mendeteksi perubahan mendadak pada DNS Record (A, MX, TXT) atau sertifikat SSL yang akan habis masa berlakunya.	Menggunakan API DNS-over-HTTPS (seperti Cloudflare/Google DNS) dan membandingkan hasilnya dengan data sebelumnya di n8n Static Data.
+Subdomain Takeover Alert	Memantau daftar subdomain milik sendiri untuk memastikan tidak ada CNAME yang mengarah ke layanan pihak ketiga yang sudah tidak aktif.	Membaca daftar subdomain dari Google Sheets, melakukan pengecekan HTTP, dan memberi peringatan jika muncul pesan error layanan cloud tertentu.
+
+Untuk membantu menyusun konfigurasi node yang lebih spesifik, beri tahu saya:
+• Layanan WhatsApp yang ingin Anda gunakan (WhatsApp Cloud API resmi atau gateway pihak ketiga)
+• Jenis pemeriksaan yang paling Anda prioritaskan (header keamanan, file sensitif yang terekspos, atau masa berlaku SSL)
+            
+
+dan membuatkan laporan otomatis masing masing perauditnya
+
+Untuk membuat laporan otomatis yang terpisah dan detail untuk setiap jenis audit (misalnya satu laporan untuk Security Headers, satu untuk Exposed Files, dan satu untuk SSL/DNS), Anda dapat menggunakan arsitektur percabangan (branching) dan penggabungan (merging) di dalam n8n.
+Pendekatan ini memastikan setiap modul audit berjalan secara independen, menghasilkan penilaian masing-masing, lalu disusun menjadi dokumen laporan (seperti PDF atau teks terstruktur) sebelum dikirim ke WhatsApp pribadi Anda.
+
+Arsitektur Workflow Multi-Audit & Laporan Terpisah
+
+
+1. Input Daftar Target (Google Sheets atau Set)
+
+• Simpan daftar domain yang Anda kelola di Google Sheets (misalnya kolom Domain dan PIC).
+• Gunakan node Loop Over Items (Split In Batches) agar n8n memproses audit dan membuatkan laporan satu per satu untuk setiap website.
+
+2. Eksekusi Audit Paralel (Percabangan)
+
+Dari satu domain yang masuk, tarik garis ke 3 jalur berbeda secara bersamaan:
+• Jalur A: Audit HTTP Security Headers
+	• Node: HTTP Request (HEAD ke domain target) → Code (validasi HSTS, CSP, X-Frame-Options, dan kebocoran header Server/X-Powered-By).
+	• Output: Status (AMAN / RENTAN), skor keamanan header, dan daftar rekomendasi perbaikan.
+• Jalur B: Audit File Sensitif Terekspos (Exposed Files)
+	• Node: Code (membuat daftar path sensitif seperti /.env, /.git/config, /phpinfo.php) → HTTP Request (aktifkan opsi Never Error dan Full Response).
+	• Node: Filter / Code untuk mengecek apakah ada path yang mengembalikan status 200 OK (bocor) alih-alih 403/404 (aman).
+	• Output: Status (AMAN / BOCOR) dan daftar URL file yang terbuka jika ditemukan.
+• Jalur C: Audit Sertifikat SSL & Reputasi Domain
+	• Node: HTTP Request ke API pengecek SSL (atau API Google Safe Browsing / VirusTotal).
+	• Output: Tanggal kedaluwarsa SSL, sisa hari berlaku, dan status reputasi domain.
+
+3. Penggabungan Hasil Per Website (Merge)
+
+• Node: Merge (Mode: Combine berdasarkan posisi atau nama domain).
+• Fungsi: Menyatukan kembali hasil dari Jalur A, Jalur B, dan Jalur C menjadi satu objek data yang utuh untuk satu website tersebut.
+
+4. Pembuatan Dokumen Laporan Otomatis
+
+Anda memiliki dua opsi format laporan untuk masing-masing audit:
+
+Format Laporan	Node n8n yang Digunakan	Kelebihan & Cara Kerja
+Dokumen PDF Resmi (Direkomendasikan)	HTML → Gotenberg / PDFMonkey / API konversi HTML-to-PDF	Node HTML menyusun templat laporan visual lengkap dengan tabel hasil per audit dan warna indikator (Merah/Hijau), lalu dikonversi menjadi file .pdf untuk dikirim sebagai lampiran dokumen di WhatsApp.
+Laporan Teks Terstruktur	Code (JavaScript)	Menyusun format Markdown WhatsApp yang rapi dengan pemisah per bagian audit, cocok jika Anda ingin langsung membacanya di ruang obrolan tanpa mengunduh file.
+
+Contoh Templat HTML untuk Laporan PDF (Node HTML):
+html
+<div style="font-family: Arial, sans-serif; padding: 20px;">
+  <h2>Laporan Audit Keamanan Website</h2>
+  <p><strong>Target:</strong> {{ $json.domain }} | <strong>Tanggal:</strong> {{ $now.format('dd/MM/yyyy') }}</p>
+  <hr>
+
+  <h3>1. Audit Konfigurasi Header: <span style="color: {{ $json.headerStatus === 'AMAN' ? 'green' : 'red' }};">{{ $json.headerStatus }}</span></h3>
+  <p>{{ $json.headerDetails }}</p>
+
+  <h3>2. Audit Kebocoran File Sensitif: <span style="color: {{ $json.fileStatus === 'AMAN' ? 'green' : 'red' }};">{{ $json.fileStatus }}</span></h3>
+  <p>{{ $json.fileDetails }}</p>
+
+  <h3>3. Audit Sertifikat SSL: <span style="color: {{ $json.sslStatus === 'AMAN' ? 'green' : 'red' }};">{{ $json.sslStatus }}</span></h3>
+  <p>Masa berlaku tersisa: {{ $json.sslDaysLeft }} hari</p>
+</div>
+Gunakan kode dengan hati-hati.
+
+5. Pengiriman Laporan ke WhatsApp Pribadi
+
+• Jika memilih format PDF:
+	1. Unggah file biner PDF tersebut ke penyimpanan sementara (seperti Google Drive dengan akses public link) atau langsung kirim sebagai media melalui API WhatsApp.
+	2. Gunakan node WhatsApp Business Cloud (pilih operasi Send Media → Document) atau node HTTP Request ke gateway WhatsApp Anda untuk mengirimkan file PDF tersebut beserta caption ringkasan status.
+• Jika memilih format Teks:
+	• Langsung kirimkan hasil string dari node Code ke nomor WhatsApp pribadi Anda.
+Untuk menyusun kode dan struktur node yang siap Anda impor ke n8n, beri tahu saya:
+• Format laporan yang Anda inginkan (file PDF yang dikirim sebagai dokumen, atau pesan teks langsung di WhatsApp)
+• Jenis server n8n yang Anda gunakan (n8n Cloud atau self-hosted menggunakan Docker)
+
+apakah membuat project ini gratis
+
+Ya, proyek ini bisa dibuat 100% gratis, asalkan Anda menjalankannya secara mandiri (self-hosted) di komputer pribadi atau server gratis, serta memanfaatkan layanan pihak ketiga yang menyediakan paket free tier.
+Namun, jika Anda memilih layanan serba instan berbasis cloud, akan ada biaya berlangganan bulanan.
+
+Rincian Komponen & Opsi Gratisnya
+
+Berikut adalah perbandingan antara jalur 100% Gratis dan jalur Berbayar untuk setiap komponen proyek:
+
+Komponen	Opsi 100% Gratis (Self-Hosted / Free Tier)	Opsi Berbayar (Praktis / Cloud)
+Platform n8n	n8n Community Edition di-install sendiri (self-hosted) via Docker di laptop/PC lokal, atau menggunakan VPS gratisan (seperti Oracle Cloud Free Tier).	n8n Cloud (mulai dari sekitar €20 / ~Rp350.000 per bulan).
+Pengiriman WhatsApp	• WhatsApp Cloud API (Resmi Meta): Gratis untuk 1.000 percakapan layanan (service conversations) pertama setiap bulan.
+• Evolution API / WAHA (Self-hosted): Gratis tanpa batas kuota, dijalankan via Docker menggunakan nomor WA sekunder.	Gateway WhatsApp pihak ketiga lokal (seperti Fonnte, Wablas, dll.) yang biasanya bertarif sekitar Rp50.000 – Rp150.000/bulan.
+Pembuatan Laporan PDF	Gotenberg yang di-install via Docker bersama n8n (gratis tanpa batas pembuatan PDF), atau cukup kirim laporan dalam format teks terstruktur langsung ke WhatsApp.	API konversi PDF pihak ketiga (seperti PDFMonkey atau APITemplate) jika kuota gratis bulanannya habis.
+Database Target & Log	Google Sheets atau n8n Data Tables bawaan (gratis sepenuhnya).	Airtable atau database cloud berbayar.
+
+
+Hal yang Perlu Diperhatikan pada Opsi Gratis
+
+1. Komputer/Server Harus Menyala: Jika Anda meng-install n8n di laptop atau PC pribadi, jadwal audit otomatis hanya akan berjalan saat perangkat tersebut dalam keadaan menyala dan terhubung ke internet.
+2. Konfigurasi Awal: Menggunakan Docker untuk menjalankan n8n, Gotenberg (pembuat PDF), dan gateway WhatsApp membutuhkan sedikit pengaturan teknis di awal dibandingkan langsung mendaftar akun cloud.
+3. Batas Kuota API Eksternal: Jika Anda menambahkan pemeriksaan reputasi domain menggunakan API pihak ketiga (seperti VirusTotal atau Google Safe Browsing), pastikan jumlah website yang diaudit tidak melebihi batas permintaan harian (rate limit) paket gratis mereka.
+Apakah Anda berencana menjalankan n8n secara self-hosted di komputer/VPS sendiri atau menggunakan n8n Cloud? Dengan informasi tersebut, saya bisa memberikan panduan instalasi atau susunan node yang paling hemat biaya dan sesuai dengan lingkungan Anda.
+
+cara memulai pertama hingga akhir
+
+Untuk membangun proyek ini dari nol hingga berjalan otomatis dan 100% gratis, metode yang paling praktis adalah menjalankan n8n dan WAHA (WhatsApp HTTP API) secara lokal menggunakan Docker di komputer/laptop Anda, lalu mengirimkan laporan masing-masing audit dalam bentuk teks terstruktur langsung ke WhatsApp pribadi Anda.
+Berikut adalah panduan lengkap langkah demi langkah dari awal hingga akhir:
+
+Tahap 1: Instalasi Lingkungan Kerja (Docker, n8n, & Gateway WhatsApp)
+
+1. Instal Docker Desktop:
+	• Unduh dan instal Docker Desktop (tersedia gratis untuk Windows, Mac, maupun Linux) dari situs resminya, lalu pastikan aplikasi Docker berjalan.
+2. Buat Folder Proyek & File Konfigurasi:
+	• Buat folder baru di komputer Anda, misalnya bernama audit-keamanan-n8n.
+	• Di dalam folder tersebut, buat file bernama docker-compose.yml dan isi dengan konfigurasi berikut:yaml
+version: '3.8'
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+
+  waha:
+    image: devlikeapro/waha
+    restart: always
+    ports:
+      - "3000:3000"
+Gunakan kode dengan hati-hati.
+3. Jalankan Sistem:
+	• Buka Terminal atau Command Prompt di dalam folder audit-keamanan-n8n, lalu jalankan perintah:bash
+docker compose up -d
+Gunakan kode dengan hati-hati.
+	• Tunggu hingga proses unduh selesai. Setelah itu, n8n bisa diakses di http://localhost:5678 dan WAHA di http://localhost:3000.
+
+Tahap 2: Menghubungkan WhatsApp ke Gateway Lokal (WAHA)
+
+(Sangat disarankan menggunakan nomor WhatsApp cadangan sebagai pengirim agar nomor utama Anda tetap aman).
+1. Buka browser dan kunjungi http://localhost:3000/dashboard (atau gunakan endpoint API http://localhost:3000/api/sessions/start).
+2. Mulai sesi baru dengan nama default hingga muncul QR Code.
+3. Buka aplikasi WhatsApp di ponsel cadangan Anda → masuk ke Perangkat Tertaut (Linked Devices) → pindai QR Code tersebut.
+4. Setelah terhubung, sistem siap mengirimkan pesan ke nomor WhatsApp pribadi Anda.
+
+Tahap 3: Membangun Workflow Multi-Audit di n8n
+
+Buka http://localhost:5678, buat akun lokal gratis, lalu klik Create Workflow dan susun node berikut secara berurutan:
+
+1. Pemicu & Daftar Target
+
+• Node 1 (Schedule Trigger): Atur jadwal audit berjalan otomatis (misalnya setiap hari pukul 08:00).
+• Node 2 (Code atau Google Sheets): Masukkan daftar website milik Anda yang akan diaudit. Untuk memulai dengan cepat, gunakan node Code dengan skrip berikut:javascript
+return [
+  { json: { domain: "https://websiteanda1.com" } },
+  { json: { domain: "https://websiteanda2.com" } }
+];
+Gunakan kode dengan hati-hati.
+• Node 3 (Loop Over Items): Hubungkan agar n8n memproses setiap website satu per satu dan menghasilkan laporan terpisah.
+
+2. Jalur Audit Paralel (Tarik 3 garis dari output Loop Over Items)
+
+• Jalur A — Audit Security Headers:
+	1. Tambahkan node HTTP Request:
+		• Method: HEAD
+		• URL: {{ $json.domain }}
+		• Options: Aktifkan Full Response dan Never Error.
+	2. Tambahkan node Code (beri nama Laporan Header):javascript
+const headers = $input.first().json.headers || {};
+const domain = $('Loop Over Items').first().json.domain;
+let missing = [];
+
+if (!headers['strict-transport-security']) missing.push('- HSTS tidak aktif');
+if (!headers['content-security-policy']) missing.push('- CSP tidak aktif');
+if (!headers['x-frame-options']) missing.push('- X-Frame-Options tidak aktif');
+if (!headers['x-content-type-options']) missing.push('- X-Content-Type-Options tidak aktif');
+
+const status = missing.length === 0 ? '✅ AMAN' : '⚠️ RENTAN';
+const detail = missing.length === 0 ? 'Semua header keamanan utama terpasang.' : missing.join('\n');
+
+return [{
+  json: {
+    laporanHeader: `*1. AUDIT SECURITY HEADERS*\nStatus: ${status}\nDetail:\n${detail}`
+  }
+}];
+Gunakan kode dengan hati-hati.
+• Jalur B — Audit Kebocoran File Sensitif (/.env):
+	1. Tambahkan node HTTP Request:
+		• Method: GET
+		• URL: {{ $json.domain }}/.env
+		• Options: Aktifkan Full Response dan Never Error.
+	2. Tambahkan node Code (beri nama Laporan File):javascript
+const statusCode = $input.first().json.statusCode;
+const isLeaked = statusCode === 200;
+const status = isLeaked ? '🚨 BOCOR (200 OK)' : '✅ AMAN (Terblokir)';
+const detail = isLeaked ? 'File /.env dapat diakses publik! Segera blokir aksesnya.' : 'File sensitif terlindungi dari akses publik.';
+
+return [{
+  json: {
+    laporanFile: `*2. AUDIT FILE SENSITIF (.env)*\nStatus: ${status}\nDetail: ${detail}`
+  }
+}];
+Gunakan kode dengan hati-hati.
+• Jalur C — Audit Ketersediaan & SSL Dasar:
+	1. Tambahkan node HTTP Request:
+		• Method: GET
+		• URL: {{ $json.domain }}
+		• Options: Aktifkan Full Response dan Never Error.
+	2. Tambahkan node Code (beri nama Laporan SSL):javascript
+const item = $input.first().json;
+const hasError = item.error !== undefined;
+const status = hasError ? '🚨 BERMASALAH / SSL ERROR' : '✅ AMAN (HTTPS Aktif)';
+const detail = hasError ? `Koneksi gagal: ${item.error.message}` : `Website merespons normal dengan kode HTTP ${item.statusCode}.`;
+
+return [{
+  json: {
+    laporanSSL: `*3. AUDIT KONEKSI & SSL*\nStatus: ${status}\nDetail: ${detail}`
+  }
+}];
+Gunakan kode dengan hati-hati.
+
+Tahap 4: Menggabungkan Laporan & Mengirim ke WhatsApp
+
+1. Gabungkan Hasil Ketiga Audit (Merge):
+	• Tambahkan node Merge.
+	• Atur Mode menjadi Combine dan Combine By menjadi Position (ubah Number of Inputs menjadi 3).
+	• Hubungkan output dari Laporan Header, Laporan File, dan Laporan SSL ke masing-masing input node Merge.
+2. Susun Pesan Akhir (Code):
+	• Tambahkan node Code setelah Merge untuk merakit laporan akhir per website:javascript
+const data = $input.first().json;
+const domain = $('Loop Over Items').first().json.domain;
+
+const pesanLengkap = `🛡️ *LAPORAN AUDIT KEAMANAN WEB*\nTarget: ${domain}\nWaktu: ${new Date().toLocaleString('id-ID')}\n\n${data.laporanHeader}\n\n${data.laporanFile}\n\n${data.laporanSSL}`;
+
+return [{ json: { pesan: pesanLengkap } }];
+Gunakan kode dengan hati-hati.
+3. Kirim ke WhatsApp Pribadi (HTTP Request):
+	• Tambahkan node HTTP Request dan hubungkan outputnya kembali ke node Loop Over Items agar lanjut memeriksa website berikutnya.
+	• Method: POST
+	• URL: http://waha:3000/api/sendText
+	• Send Body: Aktifkan (JSON), lalu masukkan parameter berikut (ganti 6281234567890 dengan nomor WhatsApp pribadi Anda):json
+{
+  "session": "default",
+  "chatId": "6281234567890@c.us",
+  "text": "={{ $json.pesan }}"
+}
+Gunakan kode dengan hati-hati.
+
+Tahap 5: Uji Coba & Aktivasi
+
+1. Klik tombol Test Workflow di bagian bawah layar n8n untuk memverifikasi bahwa setiap jalur audit berjalan dan laporan masuk ke WhatsApp pribadi Anda.
+2. Jika pesan sudah diterima dengan rapi, aktifkan sakelar Active di pojok kanan atas n8n agar audit berjalan otomatis sesuai jadwal setiap hari.
+Apakah Anda menggunakan Windows, Mac, atau Linux untuk menjalankan Docker ini, atau apakah Anda mengalami kendala pada tahap tertentu? Beri tahu saya agar saya bisa membantu menyesuaikan perintah instalasinya.
+
+ini termasuk project Enterprise security tools, SOC operations, AI powered solusions, Lots of cybersecurity conferences, security awarenees campaigns, blue team, red team,/ white team
+
+Proyek otomatisasi audit website dengan n8n dan notifikasi WhatsApp ini masuk ke dalam kategori Blue Team dan SOC Operations (khususnya bagian Security Automation / SOAR dan Attack Surface Management).
+Berikut adalah pemetaan detail posisi proyek ini di dalam domain keamanan siber:
+
+Kategori	Status	Penjelasan Peran Proyek
+Blue Team (Pertahanan)	Sangat Sesuai (Utama)	Proyek ini berfungsi sebagai sistem pemantauan rutin (continuous monitoring) dan pengerasan sistem (hardening) untuk memastikan tidak ada celah konfigurasi atau kebocoran data pada aset web yang Anda kelola.
+SOC Operations	Sesuai (SOAR Ringan)	Di dalam Security Operations Center (SOC), alur otomatis n8n berperan sebagai SOAR (Security Orchestration, Automation, and Response) skala ringan yang mengotomatiskan tugas pengecekan berulang dan mengirimkan peringatan (alerting) real-time ke tim atau admin.
+Enterprise Security Tools	Sesuai (Skala Kecil/Menengah)	Konsep kerjanya sama dengan alat komersial External Attack Surface Management (EASM) atau Vulnerability Scanner yang digunakan perusahaan besar, tetapi dibangun secara mandiri (custom/open-source) tanpa biaya lisensi mahal.
+AI-Powered Solutions	Opsional (Bisa Ditambahkan)	Versi dasar di atas menggunakan aturan logika statis (if-else). Proyek ini baru masuk kategori AI-Powered jika Anda menambahkan node LLM (seperti OpenAI atau Gemini) di dalam n8n untuk menganalisis temuan kerentanan dan menuliskan rekomendasi perbaikan teknis secara otomatis.
+Red Team (Penyerangan)	Tidak Termasuk	Red Team berfokus pada simulasi serangan nyata dan eksploitasi aktif untuk menguji ketahanan sistem. Proyek ini hanya melakukan pengecekan pasif (non-intrusive) dari sisi pertahanan.
+White Team (Wasit/Tata Kelola)	Pendukung	White Team bertugas mengawasi aturan main dalam latihan keamanan atau kepatuhan (compliance). Laporan otomatis dari n8n dapat dijadikan bukti audit kepatuhan standar keamanan dasar.
+Security Awareness & Conferences	Tidak Termasuk	Kedua kategori ini berfokus pada edukasi manusia, pelatihan karyawan (phishing simulation), dan komunitas, bukan otomatisasi teknis infrastruktur.
+
+
+Cara Meningkatkan Nilai Proyek untuk Portofolio
+
+Jika tujuan Anda membuat proyek ini adalah untuk portofolio karier di bidang Cybersecurity, Anda dapat menuliskannya dengan istilah industri berikut:
+• Judul Proyek: Automated External Attack Surface & Vulnerability Alerting System using n8n (Lightweight SOAR)
+• Pilar Utama: Blue Team Operations, Vulnerability Management, dan Security Automation.
+Jika Anda ingin mengembangkan proyek ini untuk kebutuhan tertentu, beri tahu saya:
+• Tujuan utama Anda (untuk portofolio melamar kerja di bidang Blue Team/SOC atau untuk menjaga keamanan website pribadi/kantor)
+• Apakah Anda ingin menambahkan integrasi AI (LLM) agar laporan audit otomatis memberikan saran perbaikan kode atau konfigurasi server secara spesifik
+
+tambahkan integrasi AI (LLM) agar laporan audit otomatis memberikan saran perbaikan kode
+
+Untuk mengubah proyek ini menjadi AI-Powered Security Automation, Anda dapat menambahkan node AI (seperti Google Gemini atau OpenAI) tepat setelah node Merge (sebelum pesan dikirim ke WhatsApp).
+Dengan integrasi ini, AI akan membaca seluruh temuan audit yang berstatus RENTAN atau BOCOR, menganalisis risikonya, lalu menuliskan potongan kode konfigurasi perbaikan (seperti untuk Nginx, Apache, atau Cloudflare) secara otomatis di dalam laporan WhatsApp.
+Berikut adalah langkah penambahan node AI (menggunakan Google Gemini API karena menyediakan paket gratis / free tier yang memadai untuk kebutuhan ini):
+
+Tahap 1: Mendapatkan API Key Google Gemini (Gratis)
+
+1. Kunjungi Google AI Studio (://google.com) dan masuk menggunakan akun Google Anda.
+2. Klik Get API Key → Create API key.
+3. Salin kode API Key tersebut untuk dimasukkan ke dalam n8n.
+
+Tahap 2: Menambahkan Node AI di Workflow n8n
+
+Sisipkan node baru di antara node Merge dan node Code (Susun Pesan Akhir) dari alur kerja sebelumnya:
+
+1. Tambahkan Node Basic LLM Chain (atau Google Gemini Chat Model)
+
+1. Klik ikon + setelah node Merge, cari dan pilih Basic LLM Chain (di bawah kategori AI).
+2. Pada bagian Model di dalam node tersebut, klik + dan pilih Google Gemini Chat Model.
+3. Masukkan API Key Google AI Studio Anda di bagian Credential, lalu pilih model gemini-2.5-flash (cepat dan hemat kuota).
+
+2. Konfigurasi Prompt Analisis & Perbaikan Kode
+
+Pada pengaturan Basic LLM Chain, ubah Source for Prompt (User Message) menjadi Define below, lalu masukkan prompt berikut:
+text
+Anda adalah seorang Senior Application Security Engineer (Blue Team). Analisis hasil audit keamanan website berikut dan berikan rekomendasi perbaikan teknis yang singkat, jelas, dan langsung bisa diterapkan.
+
+Target Website: {{ $('Loop Over Items').first().json.domain }}
+
+Hasil Audit Mentah:
+1. {{ $json.laporanHeader }}
+2. {{ $json.laporanFile }}
+3. {{ $json.laporanSSL }}
+
+Instruksi Output:
+- Jika semua status AMAN, cukup tulis: "Konfigurasi sudah sesuai standar keamanan dasar. Pertahankan pemantauan rutin."
+- Jika ada status RENTAN atau BOCOR, jelaskan secara singkat dampak risikonya (maksimal 2 kalimat per temuan).
+- Berikan contoh potongan kode konfigurasi server (pilih yang paling umum seperti Nginx atau .htaccess Apache) untuk menutup celah yang ditemukan tersebut.
+- Format teks menggunakan Markdown yang rapi agar mudah dibaca di WhatsApp (gunakan tanda bintang tunggal *teks* untuk huruf tebal, hindari penggunaan pagar ###).
+Gunakan kode dengan hati-hati.
+
+Tahap 3: Memperbarui Node Code (Susun Pesan Akhir)
+
+Hubungkan output dari Basic LLM Chain ke node Code (Susun Pesan Akhir), lalu perbarui kodenya agar menggabungkan hasil ringkasan audit dengan saran kode perbaikan dari AI:
+javascript
+const dataAudit = $('Merge').first().json;
+const domain = $('Loop Over Items').first().json.domain;
+const saranAI = $input.first().json.text || 'Tidak ada analisis AI.';
+
+const pesanLengkap = `🛡️ *LAPORAN AUDIT KEAMANAN WEB (AI-POWERED)*
+Target: ${domain}
+Waktu: ${new Date().toLocaleString('id-ID')}
+
+${dataAudit.laporanHeader}
+
+${dataAudit.laporanFile}
+
+${dataAudit.laporanSSL}
+
+────────────────────
+🤖 *ANALISIS & SARAN PERBAIKAN KODE (AI):*
+${saranAI}`;
+
+return [{ json: { pesan: pesanLengkap } }];
+Gunakan kode dengan hati-hati.
+
+Contoh Hasil Akhir di WhatsApp Anda
+
+Ketika ditemukan celah (misalnya Security Header hilang), pesan yang masuk ke WhatsApp pribadi Anda akan terlihat seperti ini:
+🛡️ LAPORAN AUDIT KEAMANAN WEB (AI-POWERED)
+Target: https://websiteanda1.com
+Waktu: 3/12/2026, 08.00.12
+1. AUDIT SECURITY HEADERS
+Status: ⚠️ RENTAN
+Detail:
+• HSTS tidak aktif
+• X-Frame-Options tidak aktif
+2. AUDIT FILE SENSITIF (.env)
+Status: ✅ AMAN (Terblokir)
+Detail: File sensitif terlindungi dari akses publik.
+3. AUDIT KONEKSI & SSL
+Status: ✅ AMAN (HTTPS Aktif)
+Detail: Website merespons normal dengan kode HTTP 200.
+────────────────────
+🤖 ANALISIS & SARAN PERBAIKAN KODE (AI):
+Dampak Risiko: Tanpa X-Frame-Options, situs rentan disisipkan ke dalam iframe berbahaya (Clickjacking). Tanpa HSTS, koneksi pengguna berisiko diturunkan ke HTTP biasa.
+Saran Perbaikan (Nginx):
+Tambahkan baris berikut di dalam blok server { ... }:
+nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+Gunakan kode dengan hati-hati.
+(Catatan: Untuk menghemat kuota API AI, Anda juga bisa menambahkan node IF sebelum node AI agar LLM hanya dipanggil apabila terdapat minimal satu status RENTAN atau BOCOR).
+Apakah Anda ingin saya buatkan file JSON workflow n8n yang sudah jadi sehingga Anda tinggal menyalin dan menempelkannya (copy-paste) langsung ke kanvas n8n Anda? Beri tahu juga web server yang Anda gunakan (Nginx, Apache, atau Cloudflare) agar prompt AI lebih spesifik.
+
+cara membuat project ini dari 0% hingga 100% siap dipakai
+
+Berikut adalah panduan lengkap dari 0% hingga 100% siap pakai untuk membangun sistem AI-Powered Website Security Audit & WhatsApp Alerting menggunakan n8n, WAHA (WhatsApp Gateway), dan Google Gemini AI secara gratis.
+
+Persiapan Awal (0% – 15%): Siapkan Alat & API Key
+
+Sebelum menyentuh kode, pastikan Anda menyiapkan 3 hal ini:
+1. Docker Desktop: Unduh dan instal dari docker.com (untuk Windows/Mac) atau instal Docker Engine di Linux. Pastikan aplikasi Docker sudah berjalan.
+2. API Key Google Gemini (Gratis):
+	• Buka ://google.com, masuk dengan akun Google Anda.
+	• Klik Get API Key → Create API key, lalu simpan kode kuncinya di Notepad.
+3. Nomor WhatsApp Cadangan: Siapkan 1 nomor WhatsApp sekunder di HP lain (atau aplikasi WhatsApp Business) untuk dijadikan bot pengirim laporan ke nomor WhatsApp pribadi Anda.
+
+Tahap 1 (15% – 35%): Menjalankan Server n8n & WhatsApp Gateway
+
+Kita akan menjalankan n8n dan gateway WhatsApp secara lokal di komputer Anda menggunakan satu file konfigurasi.
+1. Buat folder baru di komputer Anda dengan nama ai-security-audit.
+2. Di dalam folder tersebut, buat file bernama docker-compose.yml dan isi dengan kode berikut:yaml
+version: '3.8'
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+
+  waha:
+    image: devlikeapro/waha
+    restart: always
+    ports:
+      - "3000:3000"
+Gunakan kode dengan hati-hati.
+3. Buka Terminal / Command Prompt, arahkan ke folder ai-security-audit, lalu jalankan:bash
+docker compose up -d
+Gunakan kode dengan hati-hati.
+4. Tunggu beberapa menit sampai proses unduh selesai.
+
+Tahap 2 (35% – 50%): Menghubungkan WhatsApp Bot
+
+1. Buka browser dan kunjungi http://localhost:3000/dashboard.
+2. Klik tombol Start pada sesi default (atau jalankan sesi baru) hingga muncul QR Code.
+3. Ambil HP dengan nomor WhatsApp cadangan Anda → buka WhatsApp → pilih menu Perangkat Tertaut (Linked Devices) → pindai QR Code tersebut.
+4. Pastikan status sesi di dashboard berubah menjadi WORKING.
+
+Tahap 3 (50% – 75%): Mengimpor Workflow AI Audit ke n8n
+
+Agar Anda tidak perlu menyusun node satu per satu secara manual, saya sudah merakitkan kode JSON Workflow n8n yang sudah jadi.
+1. Buka http://localhost:5678 di browser Anda dan selesaikan pendaftaran akun lokal gratis.
+2. Klik Create Workflow (kanvas kosong akan terbuka).
+3. Salin seluruh kode JSON di bawah ini, lalu tekan Ctrl + V (Windows/Linux) atau Cmd + V (Mac) langsung di atas kanvas n8n:
+json
+{
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 8 }]
+        }
+      },
+      "name": "Jadwal Audit Harian",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { json: { domain: \"https://example.com\" } }\n];"
+      },
+      "name": "Daftar Website Target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": { "options": {} },
+      "name": "Loop Per Website",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{ $json.domain }}",
+        "options": { "allowUnauthorizedCerts": true, "response": { "response": { "fullResponse": true, "neverError": true } } }
+      },
+      "name": "Cek HTTP Headers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.domain }}/.env",
+        "options": { "allowUnauthorizedCerts": true, "response": { "response": { "fullResponse": true, "neverError": true } } }
+      },
+      "name": "Cek File .env",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.domain }}",
+        "options": { "response": { "response": { "fullResponse": true, "neverError": true } } }
+      },
+      "name": "Cek Koneksi & SSL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = $input.first().json.headers || {};\nlet missing = [];\nif (!headers['strict-transport-security']) missing.push('- HSTS tidak aktif');\nif (!headers['content-security-policy']) missing.push('- CSP tidak aktif');\nif (!headers['x-frame-options']) missing.push('- X-Frame-Options tidak aktif');\nif (!headers['x-content-type-options']) missing.push('- X-Content-Type-Options tidak aktif');\n\nconst status = missing.length === 0 ? '✅ AMAN' : '⚠️ RENTAN';\nconst detail = missing.length === 0 ? 'Semua header keamanan utama terpasang.' : missing.join('\\n');\nreturn [{ json: { laporanHeader: `*1. AUDIT SECURITY HEADERS*\\nStatus: ${status}\\nDetail:\\n${detail}` } }];"
+      },
+      "name": "Analisis Header",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "const statusCode = $input.first().json.statusCode;\nconst isLeaked = statusCode === 200;\nconst status = isLeaked ? '🚨 BOCOR (200 OK)' : '✅ AMAN (Terblokir)';\nconst detail = isLeaked ? 'File /.env dapat diakses publik!' : 'File sensitif terlindungi.';\nreturn [{ json: { laporanFile: `*2. AUDIT FILE SENSITIF (.env)*\\nStatus: ${status}\\nDetail: ${detail}` } }];"
+      },
+      "name": "Analisis File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst hasError = item.error !== undefined;\nconst status = hasError ? '🚨 SSL / KONEKSI ERROR' : '✅ AMAN (HTTPS Aktif)';\nconst detail = hasError ? `Error: ${item.error.message}` : `HTTP Status: ${item.statusCode}`;\nreturn [{ json: { laporanSSL: `*3. AUDIT KONEKSI & SSL*\\nStatus: ${status}\\nDetail: ${detail}` } }];"
+      },
+      "name": "Analisis SSL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 500]
+    },
+    {
+      "parameters": { "mode": "combine", "combineBy": "combineByPosition", "numberInputs": 3, "options": {} },
+      "name": "Gabungkan Audit",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Anda adalah Senior Application Security Engineer. Analisis hasil audit berikut untuk website {{ $('Loop Per Website').first().json.domain }}:\n\n{{ $json.laporanHeader }}\n{{ $json.laporanFile }}\n{{ $json.laporanSSL }}\n\nInstruksi:\n- Jika semua AMAN, tulis: \"Konfigurasi aman. Pertahankan pemantauan rutin.\"\n- Jika ada status RENTAN atau BOCOR, jelaskan dampak risikonya secara singkat (maksimal 2 kalimat) dan berikan potongan kode konfigurasi server (Nginx/Apache) untuk memperbaikinya.\n- Gunakan format WhatsApp (*tebal* dengan satu bintang, hindari tanda pagar ###)."
+      },
+      "name": "AI Security Advisor",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [1380, 300]
+    },
+    {
+      "parameters": { "modelName": "models/gemini-2.5-flash", "options": {} },
+      "name": "Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [1380, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "const dataAudit = $('Gabungkan Audit').first().json;\nconst domain = $('Loop Per Website').first().json.domain;\nconst saranAI = $input.first().json.text || 'Tidak ada analisis.';\n\nconst pesanLengkap = `🛡️ *LAPORAN AUDIT KEAMANAN WEB*\\nTarget: ${domain}\\nWaktu: ${new Date().toLocaleString('id-ID')}\\n\\n${dataAudit.laporanHeader}\\n\\n${dataAudit.laporanFile}\\n\\n${dataAudit.laporanSSL}\\n\\n────────────────────\\n🤖 *SARAN PERBAIKAN KODE (AI):*\\n${saranAI}`;\n\nreturn [{ json: { pesan: pesanLengkap } }];"
+      },
+      "name": "Susun Laporan Final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/sendText",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"session\": \"default\",\n  \"chatId\": \"6281234567890@c.us\",\n  \"text\": {{ JSON.stringify($json.pesan) }}\n}",
+        "options": {}
+      },
+      "name": "Kirim ke WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1940, 300]
+    }
+  ],
+  "connections": {
+    "Jadwal Audit Harian": { "main": [[{ "node": "Daftar Website Target", "type": "main", "index": 0 }]] },
+    "Daftar Website Target": { "main": [[{ "node": "Loop Per Website", "type": "main", "index": 0 }]] },
+    "Loop Per Website": {
+      "main": [
+        [],
+        [
+          { "node": "Cek HTTP Headers", "type": "main", "index": 0 },
+          { "node": "Cek File .env", "type": "main", "index": 0 },
+          { "node": "Cek Koneksi & SSL", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Cek HTTP Headers": { "main": [[{ "node": "Analisis Header", "type": "main", "index": 0 }]] },
+    "Cek File .env": { "main": [[{ "node": "Analisis File", "type": "main", "index": 0 }]] },
+    "Cek Koneksi & SSL": { "main": [[{ "node": "Analisis SSL", "type": "main", "index": 0 }]] },
+    "Analisis Header": { "main": [[{ "node": "Gabungkan Audit", "type": "main", "index": 0 }]] },
+    "Analisis File": { "main": [[{ "node": "Gabungkan Audit", "type": "main", "index": 1 }]] },
+    "Analisis SSL": { "main": [[{ "node": "Gabungkan Audit", "type": "main", "index": 2 }]] },
+    "Gabungkan Audit": { "main": [[{ "node": "AI Security Advisor", "type": "main", "index": 0 }]] },
+    "Google Gemini": { "ai_languageModel": [[{ "node": "AI Security Advisor", "type": "ai_languageModel", "index": 0 }]] },
+    "AI Security Advisor": { "main": [[{ "node": "Susun Laporan Final", "type": "main", "index": 0 }]] },
+    "Susun Laporan Final": { "main": [[{ "node": "Kirim ke WhatsApp", "type": "main", "index": 0 }]] },
+    "Kirim ke WhatsApp": { "main": [[{ "node": "Loop Per Website", "type": "main", "index": 0 }]] }
+  }
+}
+Gunakan kode dengan hati-hati.
+
+Tahap 4 (75% – 90%): Konfigurasi Data Pribadi Anda
+
+Setelah seluruh kotak (node) muncul di layar n8n, klik dua kali pada 3 node berikut untuk menyesuaikannya dengan data Anda:
+1. Node Daftar Website Target:
+	• Ganti "https://example.com" dengan daftar URL website milik Anda yang ingin diaudit (bisa lebih dari satu, pisahkan dengan koma).
+2. Node Google Gemini:
+	• Pada bagian Credential to connect with, klik Create New Credential, lalu tempelkan API Key Google Gemini yang sudah Anda buat di Persiapan Awal, kemudian klik Save.
+3. Node Kirim ke WhatsApp:
+	• Pada kolom JSON, ganti angka 6281234567890 dengan nomor WhatsApp pribadi Anda (gunakan awalan 62 tanpa tanda + atau spasi, akhiri dengan @c.us).
+
+Tahap 5 (90% – 100%): Uji Coba & Aktivasi Otomatis
+
+1. Klik tombol Test Workflow (berwarna oranye) di bagian bawah layar n8n.
+2. Perhatikan setiap node menyala hijau dari kiri ke kanan, lalu periksa WhatsApp pribadi Anda. Laporan audit lengkap beserta saran perbaikan kode dari AI akan masuk dalam hitungan detik.
+3. Terakhir, klik Save di pojok kanan atas dan geser tombol Inactive menjadi Active (hijau). Mulai sekarang, sistem akan mengaudit website Anda secara otomatis setiap pukul 08.00 pagi.
+Apakah Anda mengalami kendala saat menjalankan perintah Docker atau saat menempelkan kode JSON workflow ke dalam n8n? Beri tahu saya bagian mana yang muncul pesan error jika ada.
+
+buatkan README.MD nya
+
+markdown
+# 🛡️ AI-Powered Automated Website Security Auditor & WhatsApp Alerting (Lightweight SOAR)
+
+Proyek otomatisasi keamanan siber (**Blue Team / SOC Operations**) berbasis **n8n** yang berfungsi untuk memantau konfigurasi keamanan tingkat permukaan (*External Attack Surface*) pada aset web secara berkala. Sistem ini menganalisis hasil temuan menggunakan **AI (Google Gemini)** untuk memberikan rekomendasi kode perbaikan (*remediation*), lalu mengirimkan laporan terstruktur langsung ke **WhatsApp pribadi**.
+
+---
+
+## ✨ Fitur Utama
+
+* **Audit Multi-Jalur Paralel:** Menjalankan pengecekan konfigurasi secara bersamaan untuk setiap target website:
+  1. **HTTP Security Headers Audit:** Memeriksa keberadaan *header* standar OWASP (`HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`).
+  2. **Exposed Sensitive Files Monitor:** Memastikan file sensitif seperti `/.env` terblokir dari akses publik (status bukan `200 OK`).
+  3. **Connection & SSL Health Check:** Memantau ketersediaan layanan HTTPS dan validitas sertifikat SSL.
+* **AI Security Advisor (LLM):** Menggunakan **Google Gemini** untuk menganalisis dampak risiko dari celah yang ditemukan dan menghasilkan potongan kode konfigurasi perbaikan (Nginx/Apache).
+* **Laporan Per Website via WhatsApp:** Mengirimkan ringkasan status (`AMAN`, `RENTAN`, atau `BOCOR`) beserta saran perbaikan kode langsung ke nomor WhatsApp admin menggunakan gateway lokal (**WAHA**).
+* **100% Self-Hosted & Gratis:** Dijalankan menggunakan Docker tanpa biaya lisensi bulanan.
+
+---
+
+## 🏗️ Arsitektur Sistem
+
+```text
+[Schedule Trigger] 
+       │
+       ▼
+[Daftar Target Web] ──► [Loop Per Website]
+                               │
+         ┌─────────────────────┼─────────────────────┐
+         ▼                     ▼                     ▼
+ [Cek HTTP Headers]     [Cek File .env]     [Cek Koneksi & SSL]
+         │                     │                     │
+         ▼                     ▼                     ▼
+ [Analisis Header]      [Analisis File]       [Analisis SSL]
+         └─────────────────────┼─────────────────────┘
+                               ▼
+                      [Gabungkan Audit (Merge)]
+                               │
+                               ▼
+                 [AI Security Advisor (Gemini)]
+                               │
+                               ▼
+                    [Susun Laporan Final]
+                               │
+                               ▼
+                 [Kirim ke WhatsApp (WAHA API)]
+```
+
+---
+
+## 🛠️ Prasyarat (Prerequisites)
+
+Sebelum menjalankan proyek ini, pastikan Anda telah menyiapkan:
+1. **Docker & Docker Compose** terinstal di sistem Anda (Windows, macOS, atau Linux).
+2. **Google Gemini API Key** (bisa didapatkan secara gratis melalui [Google AI Studio](https://google.com)).
+3. **Nomor WhatsApp Sekunder** (disarankan menggunakan nomor khusus bot untuk memindai QR Code gateway).
+
+---
+
+## 🚀 Panduan Instalasi & Konfigurasi
+
+### 1. Kloning atau Siapkan Direktori Proyek
+Buat folder proyek dan simpan file `docker-compose.yml` serta `workflow.json` di dalamnya:
+
+```bash
+mkdir ai-security-audit
+cd ai-security-audit
+```
+
+### 2. Jalankan Container Docker (n8n & WAHA)
+Buat file `docker-compose.yml` dengan konfigurasi berikut:
+
+```yaml
+version: '3.8'
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+
+  waha:
+    image: devlikeapro/waha
+    restart: always
+    ports:
+      - "3000:3000"
+```
+
+Jalankan kedua layanan di latar belakang:
+```bash
+docker compose up -d
+```
+
+### 3. Hubungkan Gateway WhatsApp (WAHA)
+1. Buka dashboard WAHA di browser: `http://localhost:3000/dashboard`
+2. Mulai sesi `default` hingga muncul **QR Code**.
+3. Buka aplikasi WhatsApp di ponsel bot Anda → **Perangkat Tertaut (Linked Devices)** → pindai QR Code tersebut hingga status berubah menjadi `WORKING`.
+
+### 4. Impor Workflow ke n8n
+1. Buka antarmuka n8n di browser: `http://localhost:5678` dan buat akun lokal.
+2. Buat *workflow* baru (**Create Workflow**).
+3. Impor file `workflow.json` (atau tempelkan kode JSON workflow langsung ke kanvas n8n).
+
+### 5. Sesuaikan Kredensial & Target
+Lakukan penyesuaian pada 3 *node* berikut di dalam n8n:
+* **Node `Daftar Website Target`:** Masukkan daftar URL website milik Anda yang akan dipantau.
+* **Node `Google Gemini`:** Masukkan **API Key** Google AI Studio pada bagian *Credentials*.
+* **Node `Kirim ke WhatsApp`:** Ubah `6281234567890@c.us` dengan nomor WhatsApp pribadi penerima laporan (format internasional tanpa `+`).
+
+### 6. Uji Coba & Aktivasi
+1. Klik **Test Workflow** untuk memastikan seluruh jalur audit berjalan dan pesan masuk ke WhatsApp Anda.
+2. Aktifkan sakelar **Active** di pojok kanan atas n8n agar audit berjalan otomatis setiap hari pukul `08:00`.
+
+---
+
+## 📱 Contoh Output Laporan WhatsApp
+
+```text
+🛡️ *LAPORAN AUDIT KEAMANAN WEB*
+Target: https://domainanda.com
+Waktu: 3/12/2026, 08.00.15
+
+*1. AUDIT SECURITY HEADERS*
+Status: ⚠️ RENTAN
+Detail:
+- HSTS tidak aktif
+- X-Frame-Options tidak aktif
+
+*2. AUDIT FILE SENSITIF (.env)*
+Status: ✅ AMAN (Terblokir)
+Detail: File sensitif terlindungi.
+
+*3. AUDIT KONEKSI & SSL*
+Status: ✅ AMAN (HTTPS Aktif)
+Detail: HTTP Status: 200
+
+────────────────────
+🤖 *SARAN PERBAIKAN KODE (AI):*
+*Dampak Risiko:* Tanpa X-Frame-Options, situs rentan terhadap serangan Clickjacking melalui iframe. Tanpa HSTS, koneksi pengguna berisiko diturunkan ke HTTP tidak terenkripsi.
+
+*Perbaikan Nginx:*
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+```
+
+---
+
+## ⚠️ Disclaimer (Penafian Penggunaan)
+
+Alat ini dirancang khusus untuk tujuan **pertahanan siber (Blue Team)**, pemantauan mandiri, dan audit kepatuhan pada infrastruktur atau website yang Anda miliki maupun kelola secara sah. Jangan gunakan sistem ini untuk memindai aset pihak ketiga tanpa izin tertulis.
+Gunakan kode dengan hati-hati.
+Apakah Anda ingin saya buatkan juga file workflow.json terpisah atau menambahkan badge status GitHub pada bagian atas README.md ini agar repositori portofolio Anda terlihat lebih menarik?
+
+tambahkan badge status GitHub pada bagian atas README.md ini agar repositori portofolio agar terlihat lebih menarik
+
+markdown
+# 🛡️ AI-Powered Automated Website Security Auditor & WhatsApp Alerting (Lightweight SOAR)
+
+![Domain](https://shields.io)
+![n8n](https://shields.io)
+![AI](https://shields.io)
+![WhatsApp](https://shields.io)
+![Docker](https://shields.io)
+![License](https://shields.io)
+
+Proyek otomatisasi keamanan siber (**Blue Team / SOC Operations**) berbasis **n8n** yang berfungsi untuk memantau konfigurasi keamanan tingkat permukaan (*External Attack Surface*) pada aset web secara berkala. Sistem ini menganalisis hasil temuan menggunakan **AI (Google Gemini)** untuk memberikan rekomendasi kode perbaikan (*remediation*), lalu mengirimkan laporan terstruktur langsung ke **WhatsApp pribadi**.
+
+---
+
+## ✨ Fitur Utama
+
+* **Audit Multi-Jalur Paralel:** Menjalankan pengecekan konfigurasi secara bersamaan untuk setiap target website:
+  1. **HTTP Security Headers Audit:** Memeriksa keberadaan *header* standar OWASP (`HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`).
+  2. **Exposed Sensitive Files Monitor:** Memastikan file sensitif seperti `/.env` terblokir dari akses publik (status bukan `200 OK`).
+  3. **Connection & SSL Health Check:** Memantau ketersediaan layanan HTTPS dan validitas sertifikat SSL.
+* **AI Security Advisor (LLM):** Menggunakan **Google Gemini** untuk menganalisis dampak risiko dari celah yang ditemukan dan menghasilkan potongan kode konfigurasi perbaikan (Nginx/Apache).
+* **Laporan Per Website via WhatsApp:** Mengirimkan ringkasan status (`AMAN`, `RENTAN`, atau `BOCOR`) beserta saran perbaikan kode langsung ke nomor WhatsApp admin menggunakan gateway lokal (**WAHA**).
+* **100% Self-Hosted & Gratis:** Dijalankan menggunakan Docker tanpa biaya lisensi bulanan.
+
+---
+
+## 🏗️ Arsitektur Sistem
+
+```text
+[Schedule Trigger] 
+       │
+       ▼
+[Daftar Target Web] ──► [Loop Per Website]
+                               │
+         ┌─────────────────────┼─────────────────────┐
+         ▼                     ▼                     ▼
+ [Cek HTTP Headers]     [Cek File .env]     [Cek Koneksi & SSL]
+         │                     │                     │
+         ▼                     ▼                     ▼
+ [Analisis Header]      [Analisis File]       [Analisis SSL]
+         └─────────────────────┼─────────────────────┘
+                               ▼
+                      [Gabungkan Audit (Merge)]
+                               │
+                               ▼
+                 [AI Security Advisor (Gemini)]
+                               │
+                               ▼
+                    [Susun Laporan Final]
+                               │
+                               ▼
+                 [Kirim ke WhatsApp (WAHA API)]
+```
+
+---
+
+## 🛠️ Prasyarat (Prerequisites)
+
+Sebelum menjalankan proyek ini, pastikan Anda telah menyiapkan:
+1. **Docker & Docker Compose** terinstal di sistem Anda (Windows, macOS, atau Linux).
+2. **Google Gemini API Key** (bisa didapatkan secara gratis melalui [Google AI Studio](https://google.com)).
+3. **Nomor WhatsApp Sekunder** (disarankan menggunakan nomor khusus bot untuk memindai QR Code gateway).
+
+---
+
+## 🚀 Panduan Instalasi & Konfigurasi
+
+### 1. Kloning atau Siapkan Direktori Proyek
+Buat folder proyek dan simpan file `docker-compose.yml` serta `workflow.json` di dalamnya:
+
+```bash
+mkdir ai-security-audit
+cd ai-security-audit
+```
+
+### 2. Jalankan Container Docker (n8n & WAHA)
+Buat file `docker-compose.yml` dengan konfigurasi berikut:
+
+```yaml
+version: '3.8'
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+
+  waha:
+    image: devlikeapro/waha
+    restart: always
+    ports:
+      - "3000:3000"
+```
+
+Jalankan kedua layanan di latar belakang:
+```bash
+docker compose up -d
+```
+
+### 3. Hubungkan Gateway WhatsApp (WAHA)
+1. Buka dashboard WAHA di browser: `http://localhost:3000/dashboard`
+2. Mulai sesi `default` hingga muncul **QR Code**.
+3. Buka aplikasi WhatsApp di ponsel bot Anda → **Perangkat Tertaut (Linked Devices)** → pindai QR Code tersebut hingga status berubah menjadi `WORKING`.
+
+### 4. Impor Workflow ke n8n
+1. Buka antarmuka n8n di browser: `http://localhost:5678` dan buat akun lokal.
+2. Buat *workflow* baru (**Create Workflow**).
+3. Impor file `workflow.json` (atau tempelkan kode JSON workflow langsung ke kanvas n8n).
+
+### 5. Sesuaikan Kredensial & Target
+Lakukan penyesuaian pada 3 *node* berikut di dalam n8n:
+* **Node `Daftar Website Target`:** Masukkan daftar URL website milik Anda yang akan dipantau.
+* **Node `Google Gemini`:** Masukkan **API Key** Google AI Studio pada bagian *Credentials*.
+* **Node `Kirim ke WhatsApp`:** Ubah `6281234567890@c.us` dengan nomor WhatsApp pribadi penerima laporan (format internasional tanpa `+`).
+
+### 6. Uji Coba & Aktivasi
+1. Klik **Test Workflow** untuk memastikan seluruh jalur audit berjalan dan pesan masuk ke WhatsApp Anda.
+2. Aktifkan sakelar **Active** di pojok kanan atas n8n agar audit berjalan otomatis setiap hari pukul `08:00`.
+
+---
+
+## 📱 Contoh Output Laporan WhatsApp
+
+```text
+🛡️ *LAPORAN AUDIT KEAMANAN WEB*
+Target: https://domainanda.com
+Waktu: 3/12/2026, 08.00.15
+
+*1. AUDIT SECURITY HEADERS*
+Status: ⚠️ RENTAN
+Detail:
+- HSTS tidak aktif
+- X-Frame-Options tidak aktif
+
+*2. AUDIT FILE SENSITIF (.env)*
+Status: ✅ AMAN (Terblokir)
+Detail: File sensitif terlindungi.
+
+*3. AUDIT KONEKSI & SSL*
+Status: ✅ AMAN (HTTPS Aktif)
+Detail: HTTP Status: 200
+
+────────────────────
+🤖 *SARAN PERBAIKAN KODE (AI):*
+*Dampak Risiko:* Tanpa X-Frame-Options, situs rentan terhadap serangan Clickjacking melalui iframe. Tanpa HSTS, koneksi pengguna berisiko diturunkan ke HTTP tidak terenkripsi.
+
+*Perbaikan Nginx:*
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+```
+
+---
+
+## ⚠️ Disclaimer (Penafian Penggunaan)
+
+Alat ini dirancang khusus untuk tujuan **pertahanan siber (Blue Team)**, pemantauan mandiri, dan audit kepatuhan pada infrastruktur atau website yang Anda miliki maupun kelola secara sah. Jangan gunakan sistem ini untuk memindai aset pihak ketiga tanpa izin tertulis.
+Gunakan kode dengan hati-hati.
