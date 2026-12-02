@@ -1,11 +1,13 @@
 # 🛡️ AI-Powered Automated Website Security Auditor & WhatsApp Alerting (Lightweight SOAR)
 
-![Domain](https://shields.io)
-![n8n](https://shields.io)
-![AI](https://shields.io)
-![WhatsApp](https://shields.io)
-![Docker](https://shields.io)
-![License](https://shields.io)
+<p align="left">
+  <img src="https://img.shields.io/badge/Domain-Audit-1E293B?style=flat-square&logo=googlechrome&logoColor=38BDF8" alt="Domain Audit" />
+  <img src="https://img.shields.io/badge/SOAR-n8n-1E293B?style=flat-square&logo=n8n&logoColor=FF6D5A" alt="Workflow" />
+  <img src="https://img.shields.io/badge/Triage-AI-1E293B?style=flat-square&logo=googlegemini&logoColor=A855F7" alt="AI Analysis" />
+  <img src="https://img.shields.io/badge/Alerts-WhatsApp-1E293B?style=flat-square&logo=whatsapp&logoColor=25D366" alt="Alerts" />
+  <img src="https://img.shields.io/badge/Runtime-Docker-1E293B?style=flat-square&logo=docker&logoColor=2496ED" alt="Docker" />
+  <img src="https://img.shields.io/badge/License-Apache%202.0-1E293B?style=flat-square&logo=apache&logoColor=F97316" alt="License" />
+</p>
 
 Proyek otomatisasi keamanan siber (**Blue Team / SOC Operations**) berbasis **n8n** yang berfungsi untuk memantau konfigurasi keamanan tingkat permukaan (*External Attack Surface*) pada aset web secara berkala. Sistem ini menganalisis hasil temuan menggunakan **AI (Google Gemini)** untuk memberikan rekomendasi kode perbaikan (*remediation*), lalu mengirimkan laporan terstruktur langsung ke **WhatsApp pribadi**.
 
