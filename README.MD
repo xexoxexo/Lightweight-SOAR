@@ -20,7 +20,7 @@ Proyek otomatisasi keamanan siber (**Blue Team / SOC Operations**) berbasis **n8
   2. **Exposed Sensitive Files Monitor:** Memastikan file sensitif seperti `/.env` terblokir dari akses publik (status bukan `200 OK`).
   3. **Connection & SSL Health Check:** Memantau ketersediaan layanan HTTPS dan validitas sertifikat SSL.
 * **AI Security Advisor (LLM):** Menggunakan **Google Gemini** untuk menganalisis dampak risiko dari celah yang ditemukan dan menghasilkan potongan kode konfigurasi perbaikan (Nginx/Apache).
-* **Laporan Per Website via WhatsApp:** Mengirimkan ringkasan status (`AMAN`, `RENTAN`, atau `BOCOR`) beserta saran perbaikan kode langsung ke nomor WhatsApp admin menggunakan gateway lokal (**WAHA**).
+* **Laporan Per Website via WhatsApp:** Mengirimkan ringkasan status (`AMAN`, `RENTAN`, atau `BOCOR`) beserta saran perbaikan kode langsung ke nomor WhatsApp admin menggunakan gateway lokal (**WAHA**)
 * **100% Self-Hosted & Gratis:** Dijalankan menggunakan Docker tanpa biaya lisensi bulanan.
 
 ## 🏗️ Arsitektur Sistem
